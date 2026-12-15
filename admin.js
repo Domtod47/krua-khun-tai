@@ -50,18 +50,106 @@ function playDing() {
   if (!adminState.soundEnabled) return;
   try {
     const ctx = new (window.AudioContext || window.webkitAudioContext)();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = "sine";
-    osc.frequency.setValueAtTime(880, ctx.currentTime);
-    osc.frequency.setValueAtTime(1174, ctx.currentTime + 0.12);
-    gain.gain.setValueAtTime(0.18, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.45);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + 0.46);
+    const notes = [880, 1174, 1568];
+    notes.forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "triangle";
+      const t = ctx.currentTime + i * 0.13;
+      osc.frequency.setValueAtTime(freq, t);
+      gain.gain.setValueAtTime(0.65, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.38);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.4);
+    });
   } catch {}
+}
+
+function getThaiVoice() {
+  if (!("speechSynthesis" in window)) return null;
+  const voices = window.speechSynthesis.getVoices() || [];
+  return (
+    voices.find((v) => v.lang && v.lang.toLowerCase().startsWith("th")) ||
+    voices.find((v) => /thai/i.test(v.name || "")) ||
+    null
+  );
+}
+
+function speakThai(text, interrupt = false) {
+  if (!("speechSynthesis" in window)) {
+    showToast("เบราว์เซอร์นี้ไม่รองรับเสียงอ่าน", "error");
+    return;
+  }
+  try {
+    if (interrupt) window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.lang = "th-TH";
+    utter.volume = 1.0;
+    utter.rate = 0.92;
+    utter.pitch = 1.0;
+    const thVoice = getThaiVoice();
+    if (thVoice) utter.voice = thVoice;
+    window.speechSynthesis.speak(utter);
+  } catch {}
+}
+
+function buildOrderSpeechText(order, includePrefix = true) {
+  const tbl = formatTableLabel(order.table_no);
+  const parts = [];
+  if (includePrefix) {
+    parts.push(`มีออเดอร์เข้าใหม่ ${tbl}`);
+  } else {
+    parts.push(`ออเดอร์ ${tbl}`);
+  }
+  const items = order.items || [];
+  items.forEach((it, idx) => {
+    let line = `รายการที่ ${idx + 1}, ${it.item_name}`;
+    if (it.variant_label) line += ` ${it.variant_label}`;
+    line += ` จำนวน ${it.quantity} ที่`;
+    if (it.options_text) {
+      const cleanOpt = it.options_text
+        .replace(/ระดับความเผ็ด:\s*/g, "")
+        .replace(/ปลาร้า:\s*/g, "")
+        .replace(/น้ำซุป:\s*/g, "")
+        .replace(/\//g, ", ");
+      line += `, ${cleanOpt}`;
+    }
+    if (it.note) line += `, หมายเหตุ ${it.note}`;
+    parts.push(line);
+  });
+  if (order.note) {
+    parts.push(`หมายเหตุเพิ่มเติม, ${order.note}`);
+  }
+  return parts.join(" ... ");
+}
+
+function announceNewOrder(order) {
+  if (!adminState.soundEnabled || !order) return;
+  playDing();
+  const text = buildOrderSpeechText(order, true);
+  setTimeout(() => speakThai(text, false), 450);
+}
+
+function speakTableAllOrders(tableNo, activeOrders) {
+  if (!activeOrders || activeOrders.length === 0) return;
+  const tbl = formatTableLabel(tableNo);
+  const parts = [`สรุปรายการ ${tbl}`];
+  let idx = 1;
+  for (const o of activeOrders) {
+    for (const it of o.items || []) {
+      let line = `รายการที่ ${idx++}, ${it.item_name}`;
+      if (it.variant_label) line += ` ${it.variant_label}`;
+      line += ` ${it.quantity} ที่`;
+      if (it.options_text) {
+        line += `, ${it.options_text.replace(/ระดับความเผ็ด:\s*/g, "").replace(/ปลาร้า:\s*/g, "").replace(/\//g, ", ")}`;
+      }
+      if (it.note) line += `, ${it.note}`;
+      parts.push(line);
+    }
+  }
+  speakThai(parts.join(" ... "), true);
 }
 
 function openModal(id) { qs(`#${id}`).classList.add("open"); }
@@ -234,12 +322,20 @@ function renderTableDetailModal(tableNo) {
           <ul class="kitchen-order-items">${itemsHtml}</ul>
           ${o.note ? `<div style="font-size:0.84rem;background:var(--warning-soft);color:var(--warning);padding:6px 10px;border-radius:8px;">📝 หมายเหตุโต๊ะ: ${escapeHtml(o.note)}</div>` : ""}
           <div class="order-actions">
+            <button class="btn-sm" style="background:var(--accent);color:#fff;" data-tbl-speak="${escapeHtml(o.id)}">🔊 อ่านเสียงบิลนี้</button>
             <button class="btn-sm" style="background:var(--danger-soft);color:var(--danger);" data-tbl-cancel="${escapeHtml(o.id)}">ยกเลิกบิลนี้</button>
           </div>
         </div>
       `;
     })
     .join("");
+
+  body.querySelectorAll("[data-tbl-speak]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const ord = activeOrders.find((o) => String(o.id) === String(btn.dataset.tblSpeak));
+      if (ord) speakThai(buildOrderSpeechText(ord, false), true);
+    });
+  });
 
   body.querySelectorAll("[data-tbl-cancel]").forEach((btn) => {
     btn.addEventListener("click", async () => {
@@ -253,10 +349,19 @@ function renderTableDetailModal(tableNo) {
     <div style="font-size:1.05rem;font-weight:800;">
       รวมทั้งโต๊ะ: <span style="color:var(--brand);">${totalAmount > 0 ? `${totalAmount.toLocaleString("th-TH")} ฿` : "ตามราคาหน้าร้าน"}</span>
     </div>
-    <button class="btn-primary" id="checkoutTableBtn" style="width:auto;padding:10px 18px;background:#15803d;">
-      💵 จ่ายเงินแล้ว / เคลียร์บิล (${escapeHtml(label)})
-    </button>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;">
+      <button class="btn-secondary" id="speakAllTableBtn" style="background:#fffbeb;color:#b45309;border-color:#fcd34d;">
+        🔊 อ่านเมนูทั้งหมดของโต๊ะนี้
+      </button>
+      <button class="btn-primary" id="checkoutTableBtn" style="width:auto;padding:10px 18px;background:#15803d;">
+        💵 จ่ายเงินแล้ว / เคลียร์บิล (${escapeHtml(label)})
+      </button>
+    </div>
   `;
+
+  footer.querySelector("#speakAllTableBtn").addEventListener("click", () => {
+    speakTableAllOrders(tableNo, activeOrders);
+  });
 
   footer.querySelector("#checkoutTableBtn").addEventListener("click", async () => {
     if (!confirm(`ยืนยันจ่ายเงินและเคลียร์บิลทั้งหมดของ ${label} (ยอดรวม ${totalAmount.toLocaleString("th-TH")} ฿) ใช่หรือไม่?`)) return;
@@ -335,6 +440,7 @@ function renderOrders() {
             <span style="color:var(--brand);font-size:1.05rem;">${o.total_price > 0 ? `${o.total_price.toLocaleString("th-TH")} ฿` : "ราคาหน้าร้าน"}</span>
           </div>
           <div class="order-actions">
+            <button class="btn-sm" style="background:var(--accent);color:#fff;" data-ord-speak="${escapeHtml(o.id)}">🔊 อ่านเสียง</button>
             ${isActive ? `<button class="btn-sm" style="background:var(--success);color:#fff;" data-ord="${escapeHtml(o.id)}" data-st="paid">💵 จ่ายเงิน / เคลียร์บิล</button>` : ""}
             ${isActive ? `<button class="btn-sm" style="background:var(--danger-soft);color:var(--danger);" data-ord="${escapeHtml(o.id)}" data-st="cancelled">ยกเลิก</button>` : ""}
           </div>
@@ -342,6 +448,13 @@ function renderOrders() {
       `;
     })
     .join("");
+
+  grid.querySelectorAll("[data-ord-speak]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const ord = adminState.allOrders.find((o) => String(o.id) === String(btn.dataset.ordSpeak));
+      if (ord) speakThai(buildOrderSpeechText(ord, false), true);
+    });
+  });
 
   grid.querySelectorAll("[data-ord]").forEach((btn) => {
     btn.addEventListener("click", async () => {
@@ -510,10 +623,14 @@ document.addEventListener("DOMContentLoaded", () => {
   RestaurantDB.subscribeOrders((allOrders) => {
     const maxNo = allOrders.reduce((m, o) => Math.max(m, Number(o.order_no || 0)), 0);
     if (adminState.initializedOrders && maxNo > adminState.lastOrderNo) {
-      const newest = allOrders.find((o) => Number(o.order_no || 0) === maxNo);
-      playDing();
-      const tbl = newest ? formatTableLabel(newest.table_no) : "";
-      showToast(`🔔 ${tbl} สั่งอาหารเข้ามาใหม่!`, "success");
+      const newOrders = allOrders
+        .filter((o) => Number(o.order_no || 0) > adminState.lastOrderNo)
+        .sort((a, b) => Number(a.order_no || 0) - Number(b.order_no || 0));
+      for (const ord of newOrders) {
+        const tbl = formatTableLabel(ord.table_no);
+        showToast(`🔔 ${tbl} สั่งอาหารเข้ามาใหม่!`, "success");
+        announceNewOrder(ord);
+      }
     }
     adminState.lastOrderNo = Math.max(adminState.lastOrderNo, maxNo);
     adminState.initializedOrders = true;
@@ -549,10 +666,22 @@ document.addEventListener("DOMContentLoaded", () => {
   qs("#stockCatFilter").addEventListener("change", renderStockList);
   qs("#stockAvailFilter").addEventListener("change", renderStockList);
 
+  qs("#testVoiceBtn").addEventListener("click", () => {
+    playDing();
+    setTimeout(() => {
+      speakThai("ทดสอบเสียงรับออเดอร์ครับ ... ออเดอร์โต๊ะ 1, รายการที่ 1, ตำปูปลาร้า 1 ที่, เผ็ดน้อย ... รายการที่ 2, ไข่ดาว 2 ที่", true);
+    }, 450);
+  });
+
   qs("#soundToggleBtn").addEventListener("click", () => {
     adminState.soundEnabled = !adminState.soundEnabled;
-    qs("#soundToggleBtn").textContent = adminState.soundEnabled ? "🔔 เสียงเตือน: เปิด" : "🔕 เสียงเตือน: ปิด";
-    if (adminState.soundEnabled) playDing();
+    qs("#soundToggleBtn").textContent = adminState.soundEnabled ? "🔔 เสียงอ่านอัตโนมัติ: เปิด" : "🔕 เสียงอ่านอัตโนมัติ: ปิด";
+    if (adminState.soundEnabled) {
+      playDing();
+      setTimeout(() => speakThai("เปิดเสียงอ่านออเดอร์อัตโนมัติแล้วครับ", true), 420);
+    } else if ("speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
   });
 
   qsa("[data-close]").forEach((btn) => btn.addEventListener("click", () => closeModal(btn.dataset.close)));
