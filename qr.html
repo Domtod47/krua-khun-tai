@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>สร้าง & พิมพ์ QR Code โต๊ะ — ร้านอาหาร ครัวคุณต่าย</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="admin-shell">
+    <header class="admin-topbar no-print">
+      <div>
+        <h1 style="margin:0;font-size:1.35rem;">📱 สร้างและพิมพ์ QR Code โต๊ะ 1–14</h1>
+        <div style="font-size:0.84rem;opacity:0.9;margin-top:2px;">ลูกค้าสแกนจากเน็ตมือถือ 4G/5G หรือ Wi-Fi ก็สั่งได้ตลอด 24 ชม.</div>
+      </div>
+      <div class="admin-nav-links">
+        <a href="./admin.html" class="admin-link-btn">🍳 กลับหน้าหลังร้าน</a>
+        <button onclick="window.print()" class="admin-link-btn" style="background:#fbbf24;color:#78350f;border-color:#fbbf24;">🖨️ สั่งพิมพ์ป้าย QR</button>
+      </div>
+    </header>
+
+    <section class="stat-card no-print" style="margin-bottom:18px;">
+      <div class="toolbar" style="margin-bottom:8px;">
+        <div style="flex:1;min-width:260px;">
+          <label style="display:block;font-size:0.8rem;font-weight:600;margin-bottom:4px;">ลิงก์เว็บ GitHub Pages ของร้าน (ระบบดึงให้อัตโนมัติเมื่อเปิดจากเว็บจริง)</label>
+          <input type="text" id="baseUrlInput" style="width:100%;" placeholder="https://username.github.io/krua-khun-tai" />
+        </div>
+        <div>
+          <label style="display:block;font-size:0.8rem;font-weight:600;margin-bottom:4px;">จำนวนโต๊ะ</label>
+          <input type="number" id="tableCountInput" value="14" min="1" max="50" style="width:90px;" />
+        </div>
+        <div style="align-self:flex-end;">
+          <button class="btn-primary" id="generateBtn" style="width:auto;padding:9px 18px;">🔄 สร้าง QR Code</button>
+        </div>
+      </div>
+      <div style="font-size:0.8rem;color:var(--text-muted);">
+        💡 แนะนำให้เปิดหน้านี้จากลิงก์ GitHub Pages จริง (เช่น <code>https://ชื่อของคุณ.github.io/ชื่อโปรเจกต์/qr.html</code>) แล้วกด <strong>สั่งพิมพ์ป้าย QR</strong> ไปวางบนโต๊ะได้เลยครับ
+      </div>
+    </section>
+
+    <section class="qr-grid" id="qrGrid"></section>
+  </div>
+
+  <script src="./qr-gen.js"></script>
+  <script>
+    function getDefaultBaseUrl() {
+      const url = window.location.href.split("?")[0].split("#")[0];
+      return url.replace(/\/qr\.html$/i, "").replace(/\/+$/, "");
+    }
+
+    function renderQRCards() {
+      const base = document.getElementById("baseUrlInput").value.trim().replace(/\/+$/, "");
+      const count = Math.max(1, Math.min(50, Number(document.getElementById("tableCountInput").value) || 14));
+      const grid = document.getElementById("qrGrid");
+      let html = "";
+      for (let i = 1; i <= count; i++) {
+        const targetUrl = `${base}/?table=${i}`;
+        let svgHtml = "";
+        try {
+          svgHtml = window.generateQRSvg(targetUrl, 7, 3);
+        } catch (err) {
+          svgHtml = `<div style="color:var(--danger);font-size:0.8rem;">${err.message}</div>`;
+        }
+        html += `
+          <div class="qr-card">
+            <div class="qr-card-shop">🍽️ ร้านอาหาร ครัวคุณต่าย</div>
+            <div class="qr-card-table">โต๊ะ ${i}</div>
+            <div class="qr-img-box">${svgHtml}</div>
+            <div class="qr-card-hint">สแกนเพื่อดูเมนูและสั่งอาหาร</div>
+            <div class="qr-card-url">${targetUrl}</div>
+          </div>
+        `;
+      }
+      grid.innerHTML = html;
+    }
+
+    document.getElementById("baseUrlInput").value = getDefaultBaseUrl();
+    document.getElementById("generateBtn").addEventListener("click", renderQRCards);
+    renderQRCards();
+  </script>
+</body>
+</html>

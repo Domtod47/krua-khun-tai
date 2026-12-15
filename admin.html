@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>หลังร้าน & ครัว — ร้านอาหาร ครัวคุณต่าย</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="admin-shell">
+    <div id="demoBanner" style="display:none;background:#fef3c7;color:#92400e;padding:10px 16px;border-radius:12px;margin-bottom:14px;font-size:0.86rem;border:1px solid #fcd34d;">
+      ⚠️ <strong>โหมดทดลองในเครื่อง:</strong> ยังไม่ได้ใส่ค่า Firebase ในไฟล์ <code>firebase-config.js</code> — หากต้องการให้มือถือลูกค้าทุกเครื่องสั่งเข้ามาที่หน้านี้ได้ตลอด 24 ชม. ให้ใส่ค่า Firebase ตามคู่มือในไฟล์ <code>วิธีขึ้นเว็บฟรี24ชม.md</code>
+    </div>
+
+    <header class="admin-topbar">
+      <div>
+        <h1 style="margin:0;font-size:1.4rem;">🍳 ระบบหลังร้าน & ครัว — ครัวคุณต่าย (14 โต๊ะ)</h1>
+        <div style="font-size:0.84rem;opacity:0.9;margin-top:2px;">แยกออเดอร์ตามโต๊ะ • จ่ายเงินแล้วกดเคลียร์บิล • ตั้งค่าเมนูหมดแบบเรียลไทม์</div>
+      </div>
+      <div class="admin-nav-links">
+        <a href="./qr.html" class="admin-link-btn">📱 พิมพ์ QR โต๊ะ</a>
+        <a href="./index.html?table=1" target="_blank" class="admin-link-btn">👀 ดูหน้าลูกค้า (โต๊ะ 1)</a>
+        <button id="soundToggleBtn" class="admin-link-btn">🔔 เสียงเตือน: เปิด</button>
+      </div>
+    </header>
+
+    <section class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-label">🪑 โต๊ะที่กำลังใช้งาน</div>
+        <div class="stat-value" style="color:var(--warning);" id="statActiveTables">0 / 14</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">🧾 บิลค้างเช็คบิล</div>
+        <div class="stat-value" style="color:var(--brand);" id="statActiveOrders">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">🍽️ เมนูพร้อมขาย</div>
+        <div class="stat-value" style="color:var(--success);" id="statAvail">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">❌ เมนูที่หมด</div>
+        <div class="stat-value" style="color:var(--danger);" id="statSoldOut">0</div>
+      </div>
+    </section>
+
+    <div class="admin-tabs">
+      <button class="admin-tab-btn active" data-tab="tables">🪑 แยกตามโต๊ะ (โต๊ะ 1–14)</button>
+      <button class="admin-tab-btn" data-tab="orders">🔔 รายการสั่งตามเวลา</button>
+      <button class="admin-tab-btn" data-tab="stock">📦 จัดการเมนู / ตั้งค่า "หมด"</button>
+    </div>
+
+    <!-- TAB 0: 14 TABLES SEPARATED VIEW -->
+    <section id="tabTables">
+      <div class="toolbar" style="justify-content:space-between;">
+        <div class="table-legend" style="margin-bottom:0;">
+          <span class="legend-item"><span class="legend-dot" style="background:#f59e0b;"></span> มีรายการสั่ง (รอจ่ายเงิน)</span>
+          <span class="legend-item"><span class="legend-dot" style="background:#d6d3d1;"></span> โต๊ะว่าง</span>
+        </div>
+        <label style="font-size:0.86rem;display:inline-flex;align-items:center;gap:6px;cursor:pointer;background:var(--surface);border:1.5px solid var(--border);padding:7px 12px;border-radius:10px;">
+          <input type="checkbox" id="onlyActiveTablesChk" /> แสดงเฉพาะโต๊ะที่มีออเดอร์
+        </label>
+      </div>
+      <div class="tables-grid" id="tablesGrid">
+        <div class="empty-state">กำลังโหลดข้อมูลโต๊ะ 1–14...</div>
+      </div>
+    </section>
+
+    <!-- TAB 1: ORDERS BY TIME -->
+    <section id="tabOrders" style="display:none;">
+      <div class="toolbar">
+        <select id="orderTableFilter">
+          <option value="all">ทุกโต๊ะ (โต๊ะ 1–14)</option>
+        </select>
+        <select id="orderStatusFilter">
+          <option value="active">กำลังใช้งาน (ยังไม่จ่ายเงิน)</option>
+          <option value="paid">จ่ายเงิน / เคลียร์บิลแล้ว</option>
+          <option value="cancelled">ยกเลิก</option>
+          <option value="all">ทั้งหมด</option>
+        </select>
+      </div>
+      <div class="orders-grid" id="ordersGrid">
+        <div class="empty-state">กำลังโหลดออเดอร์...</div>
+      </div>
+    </section>
+
+    <!-- TAB 2: STOCK & MENU -->
+    <section id="tabStock" style="display:none;">
+      <div class="toolbar">
+        <input type="text" id="stockSearch" placeholder="🔍 ค้นหาเมนู เช่น ปูม้า, ต้มแซ่บ..." style="flex:1;min-width:200px;" />
+        <select id="stockCatFilter">
+          <option value="all">ทุกหมวดหมู่</option>
+        </select>
+        <select id="stockAvailFilter">
+          <option value="all">ทุกสถานะ (มีขาย + หมด)</option>
+          <option value="soldout">เฉพาะเมนูที่หมด ❌</option>
+          <option value="available">เฉพาะเมนูพร้อมขาย ✅</option>
+        </select>
+        <button class="btn-primary" id="openAddMenuBtn" style="width:auto;padding:9px 16px;">+ เพิ่มเมนูใหม่</button>
+      </div>
+      <div id="stockContainer"></div>
+    </section>
+  </div>
+
+  <!-- Add / Edit Menu Item Modal -->
+  <div class="modal-backdrop" id="menuEditModal">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2 class="modal-title" id="menuEditTitle">เพิ่มเมนูใหม่</h2>
+        <button class="modal-close" data-close="menuEditModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="editItemId" />
+        <div class="option-group">
+          <label class="option-label">ชื่อเมนูอาหาร *</label>
+          <input type="text" id="editItemName" class="note-input" style="min-height:42px;" placeholder="เช่น ตำปูม้าสด" />
+        </div>
+        <div class="option-group">
+          <label class="option-label">ประเภทอาหาร *</label>
+          <select id="editItemCat" class="note-input" style="min-height:42px;background:#fff;"></select>
+        </div>
+        <div class="option-group">
+          <label class="option-label">ราคา (บาท) — ใส่ 0 หากเป็นราคาหน้าร้าน</label>
+          <input type="number" id="editItemPrice" class="note-input" style="min-height:42px;" min="0" value="0" />
+        </div>
+        <div class="option-group">
+          <label class="option-label">คำอธิบายสั้นๆ (ถ้ามี)</label>
+          <input type="text" id="editItemDesc" class="note-input" style="min-height:42px;" placeholder="เช่น เสิร์ฟพร้อมน้ำจิ้มซีฟู้ด" />
+        </div>
+        <div class="option-group" style="display:flex;gap:18px;align-items:center;">
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+            <input type="checkbox" id="editItemRec" /> ติดป้าย "แนะนำ"
+          </label>
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+            <input type="checkbox" id="editItemAvail" checked /> พร้อมขาย (เอาติ๊กออก = หมด)
+          </label>
+        </div>
+      </div>
+      <div class="modal-footer" style="display:flex;gap:8px;">
+        <button class="btn-secondary" id="deleteMenuBtn" style="color:var(--danger);display:none;">🗑️ ลบเมนู</button>
+        <button class="btn-primary" id="saveMenuBtn">💾 บันทึกเมนู</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Table Detail Modal -->
+  <div class="modal-backdrop" id="tableDetailModal">
+    <div class="modal-sheet" style="max-width:640px;">
+      <div class="modal-header">
+        <div>
+          <h2 class="modal-title" id="tableDetailTitle">🪑 โต๊ะ 1</h2>
+          <div style="font-size:0.82rem;color:var(--text-muted);" id="tableDetailSub">รายละเอียดเมนูที่สั่งทั้งหมดของโต๊ะนี้</div>
+        </div>
+        <button class="modal-close" data-close="tableDetailModal">✕</button>
+      </div>
+      <div class="modal-body" id="tableDetailBody"></div>
+      <div class="modal-footer" id="tableDetailFooter" style="display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+  <script src="./firebase-config.js"></script>
+  <script src="./menu-data.js"></script>
+  <script src="./db.js"></script>
+  <script src="./admin.js"></script>
+</body>
+</html>

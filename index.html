@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>สั่งอาหาร — ร้านอาหาร ครัวคุณต่าย</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <div id="demoBanner" style="display:none;background:#fef3c7;color:#92400e;padding:8px 14px;font-size:0.78rem;text-align:center;border-bottom:1px solid #fcd34d;">
+      ⚠️ โหมดทดลองในเครื่อง — ใส่ค่า Firebase ในไฟล์ <strong>firebase-config.js</strong> เพื่อซิงก์ข้ามมือถือทุกเครื่อง 24 ชม.
+    </div>
+
+    <header class="hero-header">
+      <div class="hero-top">
+        <div>
+          <h1 class="brand-title">🍽️ <span id="shopName">ครัวคุณต่าย</span></h1>
+          <p class="brand-sub" id="shopSub">หัวลำโพง หลังสวน • อีสานบ้านเฮา</p>
+        </div>
+        <button class="table-pill" id="tableBtn" title="เปลี่ยนหมายเลขโต๊ะ">
+          🪑 <span id="tableLabel">โต๊ะ 1</span>
+        </button>
+      </div>
+      <div class="brand-meta">
+        <span id="shopTagline">อาหารอีสาน • กลาง • ใต้</span>
+        <span id="shopHours">เปิด 10.00 - 22.00 น.</span>
+      </div>
+      <div class="hero-actions">
+        <button class="hero-btn" id="btnOpenHistory">📋 รายการที่สั่งแล้ว</button>
+        <button class="hero-btn" id="btnOpenCategories">📂 หมวดหมู่อาหาร</button>
+      </div>
+    </header>
+
+    <div class="sticky-nav">
+      <div class="search-row">
+        <div class="search-box">
+          <span class="search-icon">🔍</span>
+          <input type="text" id="searchInput" placeholder="ค้นหาเมนู เช่น ตำปูม้า, ต้มแซ่บ, ข้าวผัด..." autocomplete="off" />
+          <button class="search-clear" id="searchClear" aria-label="ล้างคำค้นหา">✕</button>
+        </div>
+        <button class="cat-filter-btn" id="toggleHideSoldOut" title="ซ่อน/แสดงเมนูที่หมด">
+          <span id="hideSoldOutLabel">แสดงทั้งหมด</span>
+        </button>
+      </div>
+      <nav class="cat-tabs" id="categoryTabs" aria-label="หมวดหมู่อาหาร"></nav>
+    </div>
+
+    <main class="menu-container" id="menuContainer">
+      <div class="empty-state">กำลังโหลดเมนูอาหาร...</div>
+    </main>
+
+    <div class="cart-bar-wrap">
+      <button class="cart-bar hidden" id="cartBar">
+        <div class="cart-bar-left">
+          <span class="cart-count-pill" id="cartCount">0</span>
+          <span class="cart-bar-title">ดูตะกร้า / สั่งอาหาร</span>
+        </div>
+        <span class="cart-bar-total" id="cartTotal">0 ฿</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Item Customization Modal -->
+  <div class="modal-backdrop" id="itemModal">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <div>
+          <h2 class="modal-title" id="modalItemName">ชื่อเมนู</h2>
+          <div style="font-size:0.8rem;color:var(--text-muted);" id="modalItemCat">หมวดหมู่</div>
+        </div>
+        <button class="modal-close" data-close="itemModal">✕</button>
+      </div>
+      <div class="modal-body" id="modalItemBody"></div>
+      <div class="modal-footer">
+        <div class="qty-row" style="margin-bottom:12px;">
+          <span style="font-weight:600;">จำนวน</span>
+          <div class="qty-control">
+            <button class="qty-btn" id="modalQtyMinus">−</button>
+            <span class="qty-val" id="modalQtyVal">1</span>
+            <button class="qty-btn" id="modalQtyPlus">+</button>
+          </div>
+        </div>
+        <button class="btn-primary" id="modalAddBtn">เพิ่มลงตะกร้า • 0 ฿</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Cart Modal -->
+  <div class="modal-backdrop" id="cartModal">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2 class="modal-title">🛒 ตะกร้าของ <span id="cartTableTitle">โต๊ะ 1</span></h2>
+        <button class="modal-close" data-close="cartModal">✕</button>
+      </div>
+      <div class="modal-body" id="cartBody"></div>
+      <div class="modal-footer" id="cartFooter">
+        <div class="option-group" style="margin-bottom:10px;">
+          <input type="text" id="orderNoteInput" class="note-input" style="min-height:40px;padding:8px 12px;" placeholder="หมายเหตุถึงครัว (เช่น ไม่ใส่ผงชูรส, แยกน้ำจิ้ม...)" />
+        </div>
+        <div class="cart-summary-row">
+          <span>ยอดรวมโดยประมาณ</span>
+          <span style="color:var(--brand);" id="cartSummaryTotal">0 ฿</span>
+        </div>
+        <button class="btn-primary" id="submitOrderBtn">✅ ยืนยันส่งออเดอร์เข้าครัว</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Order History Modal -->
+  <div class="modal-backdrop" id="historyModal">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2 class="modal-title">📋 รายการที่สั่งแล้ว (<span id="historyTableTitle">โต๊ะ 1</span>)</h2>
+        <button class="modal-close" data-close="historyModal">✕</button>
+      </div>
+      <div class="modal-body" id="historyBody"></div>
+    </div>
+  </div>
+
+  <!-- Categories Jump Modal -->
+  <div class="modal-backdrop" id="catModal">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2 class="modal-title">📂 เลือกหมวดหมู่อาหาร</h2>
+        <button class="modal-close" data-close="catModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="cat-grid" id="catGrid"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Select Table Modal -->
+  <div class="modal-backdrop" id="tableModal">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2 class="modal-title">🪑 เลือกหมายเลขโต๊ะ (1–14)</h2>
+        <button class="modal-close" data-close="tableModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <p style="margin-top:0;font-size:0.85rem;color:var(--text-muted);">หากสแกน QR จากโต๊ะ ระบบจะเลือกโต๊ะให้อัตโนมัติ หรือเลือกเปลี่ยนด้านล่าง</p>
+        <div class="chip-list" id="tableChips"></div>
+        <div style="margin-top:14px;display:flex;gap:8px;">
+          <input type="text" id="customTableInput" class="note-input" style="min-height:42px;padding:8px 12px;" placeholder="หรือพิมพ์ชื่อโต๊ะ เช่น VIP-1, กลับบ้าน" />
+          <button class="btn-secondary" id="applyCustomTable">ตกลง</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <!-- Firebase Compat SDK (Free 24/7 Realtime) -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+  <script src="./firebase-config.js"></script>
+  <script src="./menu-data.js"></script>
+  <script src="./db.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
