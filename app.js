@@ -6,11 +6,11 @@ const state = {
   tableNo: "1",
   categories: [],
   items: [],
-  allOrders: [],
   activeCategory: "all",
   searchQuery: "",
   hideSoldOut: false,
   cart: [],
+  lastOrderSentAt: 0,
   modalItem: null,
   modalVariant: null,
   modalOptions: {},
@@ -555,6 +555,14 @@ function renderCartModal() {
 
 async function submitOrder() {
   if (state.cart.length === 0) return;
+
+  // Anti-spam 10-second cooldown
+  const waitSec = Math.ceil((10000 - (Date.now() - state.lastOrderSentAt)) / 1000);
+  if (waitSec > 0) {
+    showToast(`กรุณารออีก ${waitSec} วินาทีก่อนส่งออเดอร์ถัดไป`, "error");
+    return;
+  }
+
   const btn = qs("#submitOrderBtn");
   btn.disabled = true;
   btn.textContent = "กำลังส่งออเดอร์...";
@@ -565,6 +573,8 @@ async function submitOrder() {
       note: (qs("#orderNoteInput")?.value || "").trim(),
       items: state.cart,
     });
+    state.lastOrderSentAt = Date.now();
+    saveLocalOrderHistory(order);
     state.cart = [];
     saveCart();
     qs("#orderNoteInput").value = "";
@@ -584,9 +594,28 @@ async function submitOrder() {
   }
 }
 
+function localHistoryKey() { return `kkt_my_orders_${state.tableNo}`; }
+
+function loadLocalOrderHistory() {
+  try {
+    const arr = JSON.parse(localStorage.getItem(localHistoryKey()) || "[]");
+    // Keep orders from the last 12 hours only
+    const cutoff = Date.now() - 12 * 60 * 60 * 1000;
+    return arr.filter((o) => (o.created_ts || 0) >= cutoff);
+  } catch {
+    return [];
+  }
+}
+
+function saveLocalOrderHistory(order) {
+  const list = loadLocalOrderHistory();
+  list.unshift(order);
+  localStorage.setItem(localHistoryKey(), JSON.stringify(list.slice(0, 30)));
+}
+
 function renderOrderHistory() {
   const body = qs("#historyBody");
-  const orders = state.allOrders.filter((o) => String(o.table_no) === String(state.tableNo));
+  const orders = loadLocalOrderHistory();
 
   if (orders.length === 0) {
     body.innerHTML = `<div class="empty-state"><div style="font-size:2.2rem;margin-bottom:6px;">📋</div><div>โต๊ะนี้ยังไม่มีรายการที่สั่ง</div></div>`;
@@ -680,12 +709,6 @@ document.addEventListener("DOMContentLoaded", () => {
     renderMenu();
     updateCartBar();
     if (qs("#cartModal").classList.contains("open")) renderCartModal();
-  });
-
-  // Real-time orders subscription
-  RestaurantDB.subscribeOrders((orders) => {
-    state.allOrders = orders || [];
-    if (qs("#historyModal").classList.contains("open")) renderOrderHistory();
   });
 
   const searchInput = qs("#searchInput");

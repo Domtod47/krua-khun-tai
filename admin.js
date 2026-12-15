@@ -8,8 +8,9 @@ const adminState = {
   categories: [],
   items: [],
   allOrders: [],
-  lastOrderNo: 0,
+  lastOrderTs: 0,
   initializedOrders: false,
+  subscriptionsStarted: false,
   soundEnabled: true,
   openTableNo: null,
 };
@@ -606,10 +607,9 @@ async function deleteMenuItem() {
   showToast("ลบเมนูเรียบร้อย", "success");
 }
 
-// ---------- Init ----------
-document.addEventListener("DOMContentLoaded", () => {
-  if (RestaurantDB.isDemoMode) qs("#demoBanner").style.display = "block";
-  populateTableFilterSelect();
+function startAdminSubscriptions() {
+  if (adminState.subscriptionsStarted) return;
+  adminState.subscriptionsStarted = true;
 
   RestaurantDB.subscribeMenu((data) => {
     adminState.categories = data.categories || [];
@@ -621,18 +621,18 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   RestaurantDB.subscribeOrders((allOrders) => {
-    const maxNo = allOrders.reduce((m, o) => Math.max(m, Number(o.order_no || 0)), 0);
-    if (adminState.initializedOrders && maxNo > adminState.lastOrderNo) {
+    const maxTs = allOrders.reduce((m, o) => Math.max(m, Number(o.created_ts || o.order_no || 0)), 0);
+    if (adminState.initializedOrders && maxTs > adminState.lastOrderTs) {
       const newOrders = allOrders
-        .filter((o) => Number(o.order_no || 0) > adminState.lastOrderNo)
-        .sort((a, b) => Number(a.order_no || 0) - Number(b.order_no || 0));
+        .filter((o) => Number(o.created_ts || o.order_no || 0) > adminState.lastOrderTs)
+        .sort((a, b) => Number(a.created_ts || 0) - Number(b.created_ts || 0));
       for (const ord of newOrders) {
         const tbl = formatTableLabel(ord.table_no);
         showToast(`🔔 ${tbl} สั่งอาหารเข้ามาใหม่!`, "success");
         announceNewOrder(ord);
       }
     }
-    adminState.lastOrderNo = Math.max(adminState.lastOrderNo, maxNo);
+    adminState.lastOrderTs = Math.max(adminState.lastOrderTs, maxTs);
     adminState.initializedOrders = true;
 
     adminState.allOrders = allOrders;
@@ -646,6 +646,51 @@ document.addEventListener("DOMContentLoaded", () => {
     if (adminState.openTableNo !== null && qs("#tableDetailModal").classList.contains("open")) {
       renderTableDetailModal(adminState.openTableNo);
     }
+  });
+}
+
+// ---------- Init ----------
+document.addEventListener("DOMContentLoaded", () => {
+  if (RestaurantDB.isDemoMode) qs("#demoBanner").style.display = "block";
+  populateTableFilterSelect();
+
+  // Auth Gate
+  RestaurantDB.onAuthStateChanged((user) => {
+    if (user) {
+      qs("#adminLoginScreen").style.display = "none";
+      qs("#adminAppWrap").style.display = "block";
+      startAdminSubscriptions();
+    } else {
+      qs("#adminAppWrap").style.display = "none";
+      qs("#adminLoginScreen").style.display = "flex";
+    }
+  });
+
+  qs("#adminLoginForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const email = qs("#loginEmail").value.trim();
+    const pass = qs("#loginPassword").value;
+    const errEl = qs("#loginErrorMsg");
+    const btn = qs("#loginSubmitBtn");
+    errEl.style.display = "none";
+    btn.disabled = true;
+    btn.textContent = "กำลังตรวจสอบ...";
+    try {
+      await RestaurantDB.signIn(email, pass);
+      qs("#loginPassword").value = "";
+    } catch (err) {
+      errEl.textContent = "อีเมลหรือรหัสผ่านไม่ถูกต้อง กรุณาลองใหม่";
+      errEl.style.display = "block";
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "เข้าสู่ระบบหลังร้าน";
+    }
+  });
+
+  qs("#logoutBtn").addEventListener("click", async () => {
+    if (!confirm("ต้องการออกจากระบบหลังร้านใช่หรือไม่?")) return;
+    await RestaurantDB.signOut();
+    window.location.reload();
   });
 
   qsa(".admin-tab-btn").forEach((btn) => {

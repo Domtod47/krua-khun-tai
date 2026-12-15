@@ -10,7 +10,28 @@
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <div class="admin-shell">
+  <!-- Admin Login Gate -->
+  <div id="adminLoginScreen" style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;background:var(--bg);">
+    <form id="adminLoginForm" style="background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:28px 24px;width:100%;max-width:400px;box-shadow:var(--shadow-md);">
+      <div style="text-align:center;margin-bottom:18px;">
+        <div style="font-size:2.4rem;">🔐</div>
+        <h1 style="margin:6px 0 4px;font-size:1.35rem;color:var(--brand-dark);">เข้าสู่ระบบหลังร้าน</h1>
+        <div style="font-size:0.84rem;color:var(--text-muted);">ร้านอาหาร ครัวคุณต่าย (ล็อกอินครั้งเดียว เครื่องจะจำไว้ให้)</div>
+      </div>
+      <div class="option-group">
+        <label class="option-label">อีเมลแอดมิน</label>
+        <input type="email" id="loginEmail" class="note-input" style="min-height:44px;" placeholder="เช่น admin@kruakhuntai.com" required autocomplete="username" />
+      </div>
+      <div class="option-group">
+        <label class="option-label">รหัสผ่าน</label>
+        <input type="password" id="loginPassword" class="note-input" style="min-height:44px;" placeholder="กรอกรหัสผ่าน" required autocomplete="current-password" />
+      </div>
+      <div id="loginErrorMsg" style="display:none;color:var(--danger);font-size:0.84rem;margin-bottom:12px;background:var(--danger-soft);padding:8px 12px;border-radius:8px;"></div>
+      <button type="submit" id="loginSubmitBtn" class="btn-primary">เข้าสู่ระบบหลังร้าน</button>
+    </form>
+  </div>
+
+  <div class="admin-shell" id="adminAppWrap" style="display:none;">
     <div id="demoBanner" style="display:none;background:#fef3c7;color:#92400e;padding:10px 16px;border-radius:12px;margin-bottom:14px;font-size:0.86rem;border:1px solid #fcd34d;">
       ⚠️ <strong>โหมดทดลองในเครื่อง:</strong> ยังไม่ได้ใส่ค่า Firebase ในไฟล์ <code>firebase-config.js</code> — หากต้องการให้มือถือลูกค้าทุกเครื่องสั่งเข้ามาที่หน้านี้ได้ตลอด 24 ชม. ให้ใส่ค่า Firebase ตามคู่มือในไฟล์ <code>วิธีขึ้นเว็บฟรี24ชม.md</code>
     </div>
@@ -25,6 +46,7 @@
         <a href="./index.html?table=1" target="_blank" class="admin-link-btn">👀 ดูหน้าลูกค้า (โต๊ะ 1)</a>
         <button id="testVoiceBtn" class="admin-link-btn" style="background:#fbbf24;color:#78350f;border-color:#fbbf24;">🔊 ทดสอบเสียงอ่าน</button>
         <button id="soundToggleBtn" class="admin-link-btn">🔔 เสียงอ่านอัตโนมัติ: เปิด</button>
+        <button id="logoutBtn" class="admin-link-btn" style="background:rgba(0,0,0,0.22);">🚪 ออกจากระบบ</button>
       </div>
     </header>
 
@@ -164,6 +186,7 @@
   <div class="toast" id="toast"></div>
 
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
   <script src="./firebase-config.js"></script>
   <script src="./menu-data.js"></script>

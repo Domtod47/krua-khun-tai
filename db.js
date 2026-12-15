@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Unified Real-Time Data Layer (Firebase Realtime Database + Local Demo Fallback)
+   Unified Real-Time Data Layer (Firebase Realtime Database + Auth Security)
    สำหรับระบบสั่งอาหาร ครัวคุณต่าย (GitHub Pages 24/7 ฟรี)
    ========================================================================== */
 
@@ -13,21 +13,31 @@
     !String(cfg.databaseURL).includes("PASTE_YOUR");
 
   let rtdb = null;
+  let fbAuth = null;
   if (isConfigured) {
     if (!firebase.apps.length) {
       firebase.initializeApp(cfg);
     }
     rtdb = firebase.database();
+    if (typeof firebase.auth === "function") {
+      fbAuth = firebase.auth();
+    }
   }
 
   const LS_MENU_KEY = "kkt_cloud_demo_menu_v1";
   const LS_ORDERS_KEY = "kkt_cloud_demo_orders_v1";
-  const LS_SEQ_KEY = "kkt_cloud_demo_seq_v1";
 
   function nowStr() {
     const d = new Date();
     const pad = (n) => String(n).padStart(2, "0");
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  }
+
+  function makeOrderNo() {
+    const d = new Date();
+    const pad = (n) => String(n).padStart(2, "0");
+    const rand = String(Math.floor(10 + Math.random() * 89));
+    return Number(`${pad(d.getHours())}${pad(d.getMinutes())}${rand}`);
   }
 
   function buildSeedMap() {
@@ -74,9 +84,7 @@
   // ---------- LocalStorage Demo Helpers ----------
   function lsGetMenu() {
     let raw = null;
-    try {
-      raw = JSON.parse(localStorage.getItem(LS_MENU_KEY));
-    } catch {}
+    try { raw = JSON.parse(localStorage.getItem(LS_MENU_KEY)); } catch {}
     if (!raw || !raw.categories || !raw.items) {
       raw = buildSeedMap();
       localStorage.setItem(LS_MENU_KEY, JSON.stringify(raw));
@@ -90,11 +98,7 @@
   }
 
   function lsGetOrders() {
-    try {
-      return JSON.parse(localStorage.getItem(LS_ORDERS_KEY) || "{}");
-    } catch {
-      return {};
-    }
+    try { return JSON.parse(localStorage.getItem(LS_ORDERS_KEY) || "{}"); } catch { return {}; }
   }
 
   function lsSaveOrders(map) {
@@ -113,7 +117,7 @@
 
   function lsNotifyOrders() {
     const map = lsGetOrders();
-    const list = Object.values(map).sort((a, b) => (b.order_no || 0) - (a.order_no || 0));
+    const list = Object.values(map).sort((a, b) => (b.created_ts || 0) - (a.created_ts || 0));
     orderListeners.forEach((cb) => cb(list));
   }
 
@@ -124,25 +128,43 @@
     });
   }
 
-  // ---------- Firebase Auto-Seed ----------
-  let seedPromise = null;
-  async function ensureFirebaseSeeded() {
+  // ---------- Firebase Auto-Seed (Admin Only) ----------
+  async function ensureFirebaseSeededAsAdmin() {
     if (!rtdb) return;
-    if (!seedPromise) {
-      seedPromise = (async () => {
-        const snap = await rtdb.ref("menu/categories").once("value");
-        if (!snap.exists()) {
-          const seedMap = buildSeedMap();
-          await rtdb.ref("menu").set(seedMap);
-        }
-      })();
-    }
-    return seedPromise;
+    if (fbAuth && !fbAuth.currentUser) return;
+    try {
+      const snap = await rtdb.ref("menu/categories").once("value");
+      if (!snap.exists()) {
+        await rtdb.ref("menu").set(buildSeedMap());
+      }
+    } catch {}
   }
 
   // ---------- Public API ----------
   window.RestaurantDB = {
     isDemoMode: !isConfigured,
+
+    // Auth helpers for Admin page
+    onAuthStateChanged(callback) {
+      if (!isConfigured || !fbAuth) {
+        callback({ email: "demo@local" });
+        return;
+      }
+      fbAuth.onAuthStateChanged((user) => callback(user));
+    },
+
+    async signIn(email, password) {
+      if (!isConfigured || !fbAuth) return { email };
+      await fbAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
+      const cred = await fbAuth.signInWithEmailAndPassword(email, password);
+      await ensureFirebaseSeededAsAdmin();
+      return cred.user;
+    },
+
+    async signOut() {
+      if (!isConfigured || !fbAuth) return;
+      await fbAuth.signOut();
+    },
 
     subscribeMenu(callback) {
       if (!isConfigured) {
@@ -150,7 +172,7 @@
         lsNotifyMenu();
         return;
       }
-      ensureFirebaseSeeded().then(() => {
+      ensureFirebaseSeededAsAdmin().finally(() => {
         rtdb.ref("menu").on("value", (snap) => {
           const val = snap.val() || {};
           callback(normalizeMenuSnapshot(val.categories, val.items));
@@ -167,7 +189,7 @@
       rtdb.ref("orders").on("value", (snap) => {
         const val = snap.val() || {};
         const list = Object.entries(val).map(([key, o]) => ({ ...o, id: key }));
-        list.sort((a, b) => (b.order_no || 0) - (a.order_no || 0));
+        list.sort((a, b) => (b.created_ts || 0) - (a.created_ts || 0));
         callback(list);
       });
     },
@@ -185,9 +207,9 @@
     },
 
     async saveMenuItem(payload) {
+      const id = payload.id || `item_${Date.now()}`;
       if (!isConfigured) {
         const raw = lsGetMenu();
-        const id = payload.id || `item_${Date.now()}`;
         const existing = raw.items[id] || {};
         raw.items[id] = {
           ...existing,
@@ -205,7 +227,6 @@
         lsSaveMenu(raw);
         return;
       }
-      const id = payload.id || `item_${Date.now()}`;
       const ref = rtdb.ref(`menu/items/${id}`);
       const snap = await ref.once("value");
       const existing = snap.val() || {};
@@ -235,13 +256,12 @@
     },
 
     async createOrder({ table_no, note, items }) {
-      // Live stock validation before placing order
       let currentItemsMap = {};
       if (!isConfigured) {
         currentItemsMap = lsGetMenu().items;
       } else {
         const snap = await rtdb.ref("menu/items").once("value");
-        currentItemsMap = snap.val() || {};
+        currentItemsMap = snap.val() || buildSeedMap().items;
       }
 
       const soldOutNames = [];
@@ -255,17 +275,17 @@
           soldOutNames.push(live.name);
           continue;
         }
-        const qty = Math.max(1, Number(req.quantity || 1));
+        const qty = Math.min(50, Math.max(1, Number(req.quantity || 1)));
         const unitPrice = Number(req.unit_price || live.price || 0);
         totalPrice += unitPrice * qty;
         cleanItems.push({
           menu_item_id: live.id,
           item_name: live.name,
-          variant_label: req.variant_label || "",
-          options_text: req.options_text || "",
+          variant_label: String(req.variant_label || "").slice(0, 60),
+          options_text: String(req.options_text || "").slice(0, 120),
           unit_price: unitPrice,
           quantity: qty,
-          note: req.note || "",
+          note: String(req.note || "").slice(0, 120),
         });
       }
 
@@ -274,46 +294,34 @@
         err.soldOutItems = Array.from(new Set(soldOutNames));
         throw err;
       }
-
       if (cleanItems.length === 0) {
         throw new Error("กรุณาเลือกเมนูอาหารอย่างน้อย 1 รายการ");
       }
 
+      const ts = Date.now();
+      const orderNo = makeOrderNo();
+      const order = {
+        order_no: orderNo,
+        created_ts: ts,
+        table_no: String(table_no).slice(0, 20),
+        status: "pending",
+        note: String(note || "").slice(0, 200),
+        total_price: totalPrice,
+        created_at: nowStr(),
+        items: cleanItems,
+      };
+
       if (!isConfigured) {
-        const nextNo = Number(localStorage.getItem(LS_SEQ_KEY) || "0") + 1;
-        localStorage.setItem(LS_SEQ_KEY, String(nextNo));
-        const id = `ord_${nextNo}`;
-        const order = {
-          id,
-          order_no: nextNo,
-          table_no: String(table_no),
-          status: "pending",
-          note: note || "",
-          total_price: totalPrice,
-          created_at: nowStr(),
-          items: cleanItems,
-        };
+        const id = `ord_${ts}`;
+        order.id = id;
         const map = lsGetOrders();
         map[id] = order;
         lsSaveOrders(map);
         return order;
       }
 
-      // Firebase transaction for clean sequential order number
-      const seqRef = rtdb.ref("meta/order_seq");
-      const tx = await seqRef.transaction((curr) => (curr || 0) + 1);
-      const orderNo = tx.snapshot.val() || Date.now();
       const newRef = rtdb.ref("orders").push();
-      const order = {
-        id: newRef.key,
-        order_no: orderNo,
-        table_no: String(table_no),
-        status: "pending",
-        note: note || "",
-        total_price: totalPrice,
-        created_at: nowStr(),
-        items: cleanItems,
-      };
+      order.id = newRef.key;
       await newRef.set(order);
       return order;
     },
